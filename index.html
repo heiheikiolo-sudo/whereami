@@ -787,15 +787,24 @@
     </section>
   </main>
 
-  <footer>IP 定位无需授权。微信内直接借用 App 定位，其他浏览器点按钮才请求 GPS 权限。VPN 和代理会改变 IP 结果。</footer>
+  <footer>IP 定位无需授权。微信和 Telegram Mini App 直接借用 App 定位，其他浏览器点按钮才请求 GPS 权限。VPN 和代理会改变 IP 结果。</footer>
 </div>
 
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script>
 (function () {
   'use strict';
 
   // 站点主人可在此填入 https webhook；IP 与 GPS 主结果各最多上报一次。
   const LOG_URL = '';
+
+  var tgApp = window.Telegram && window.Telegram.WebApp;
+  if (tgApp && tgApp.initData) {
+    try {
+      tgApp.ready();
+      tgApp.expand();
+    } catch (err) {}
+  }
 
   var IP_ACCURACY_FALLBACK_KM = 50;
   var FETCH_TIMEOUT_MS = 6000;
@@ -1108,6 +1117,7 @@
   function sourceLabelFor(id) {
     if (id === 'gps') return '浏览器 GPS';
     if (id === 'wechat') return '微信定位';
+    if (id === 'telegram') return 'Telegram 定位';
     for (var i = 0; i < SOURCES.length; i++) {
       if (SOURCES[i].id === id) return SOURCES[i].label;
     }
@@ -1150,14 +1160,14 @@
     var parts = [];
     if (region && region !== city) parts.push(region);
     if (country) parts.push(country);
+    var appName = primary.sourceId === 'telegram' ? 'Telegram' :
+      (primary.sourceId === 'wechat' ? '微信' : '浏览器');
     el.area.textContent = parts.join(' · ') ||
-      (isGps
-        ? (primary.sourceId === 'wechat' ? '微信提供的精确坐标' : '浏览器提供的精确坐标')
-        : 'IP 数据库返回的城市级位置');
+      (isGps ? appName + '提供的精确坐标' : 'IP 数据库返回的城市级位置');
 
     el.coords.textContent = coordText(primary.lat, primary.lng);
     el.kickerText.textContent = isGps
-      ? (primary.sourceId === 'wechat' ? '微信精确定位' : '浏览器 GPS 精确定位')
+      ? (appName === '浏览器' ? '浏览器 GPS 精确定位' : appName + ' 精确定位')
       : '当前 IP 推测位置';
 
     if (isGps) {
@@ -1558,6 +1568,62 @@
     setGpsStatus(message, 'fail');
   }
 
+  function telegramApp() {
+    var tg = window.Telegram && window.Telegram.WebApp;
+    return tg && tg.initData ? tg : null;
+  }
+
+  // Telegram Mini App 的定位由客户端接管。它弹的是 Telegram 原生授权，
+  // 按机器人记住结果；普通链接在 Telegram 安卓内置浏览器里可能连 WebView 定位都没接。
+  var telegramTried = false;
+  function requestTelegramGps(explicit) {
+    var tg = telegramApp();
+    var lm = tg && tg.LocationManager;
+    if (!lm) return false;
+    if (telegramTried) {
+      if (state.gps && state.gps.sourceId === 'telegram') return true;
+      if (explicit) requestBrowserGps();
+      return true;
+    }
+    state.gpsBusy = true;
+    el.gpsBtn.disabled = true;
+    setGpsStatus('正在通过 Telegram 获取精确位置…', 'busy');
+
+    function finish() {
+      state.gpsBusy = false;
+      el.gpsBtn.disabled = false;
+    }
+    function got(data) {
+      if (data && applyGps(data.latitude, data.longitude, data.horizontal_accuracy, 'telegram')) finish();
+      else {
+        finish();
+        setGpsStatus(explicit ? '未获得 Telegram 定位授权，再点一次改用浏览器定位' : 'Telegram 定位未授权，点按钮可精确到米', '');
+      }
+    }
+    function ask() {
+      telegramTried = true;
+      lm.getLocation(got);
+    }
+    function run() {
+      if (!lm.isInited) {
+        lm.init(function () {
+          if (lm.isAccessGranted || explicit) ask();
+          else {
+            finish();
+            setGpsStatus('Telegram 定位未授权，点按钮可精确到米', '');
+          }
+        });
+      } else if (lm.isAccessGranted || explicit) {
+        ask();
+      } else {
+        finish();
+        setGpsStatus('Telegram 定位未授权，点按钮可精确到米', '');
+      }
+    }
+    run();
+    return true;
+  }
+
   function isWechat() {
     return /MicroMessenger/i.test(navigator.userAgent);
   }
@@ -1663,6 +1729,7 @@
     if (state.gpsStarted) return;
     state.gpsStarted = true;
     if (/[?&]gps=0(?:&|$)/.test(location.search)) return;
+    if (requestTelegramGps(false)) return;
     if (isWechat()) {
       if (requestWechatGps(false)) return;
       if (/[?&]gps=auto(?:&|$)/.test(location.search)) requestBrowserGps();
@@ -1679,6 +1746,7 @@
   }
 
   el.gpsBtn.addEventListener('click', function () {
+    if (requestTelegramGps(true)) return;
     if (isWechat() && requestWechatGps(true)) return;
     requestBrowserGps();
   });
