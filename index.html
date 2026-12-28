@@ -790,7 +790,7 @@
   <footer>IP 定位无需授权。微信和 Telegram Mini App 直接借用 App 定位，其他浏览器点按钮才请求 GPS 权限。VPN 和代理会改变 IP 结果。</footer>
 </div>
 
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script async src="https://telegram.org/js/telegram-web-app.js"></script>
 <script>
 (function () {
   'use strict';
@@ -798,13 +798,7 @@
   // 站点主人可在此填入 https webhook；IP 与 GPS 主结果各最多上报一次。
   const LOG_URL = '';
 
-  var tgApp = window.Telegram && window.Telegram.WebApp;
-  if (tgApp && tgApp.initData) {
-    try {
-      tgApp.ready();
-      tgApp.expand();
-    } catch (err) {}
-  }
+  var tgReady = false;
 
   var IP_ACCURACY_FALLBACK_KM = 50;
   var FETCH_TIMEOUT_MS = 6000;
@@ -1570,7 +1564,15 @@
 
   function telegramApp() {
     var tg = window.Telegram && window.Telegram.WebApp;
-    return tg && tg.initData ? tg : null;
+    if (!tg || !tg.initData) return null;
+    if (!tgReady) {
+      tgReady = true;
+      try {
+        tg.ready();
+        tg.expand();
+      } catch (err) {}
+    }
+    return tg;
   }
 
   // Telegram Mini App 的定位由客户端接管。它弹的是 Telegram 原生授权，
