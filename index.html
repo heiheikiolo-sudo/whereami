@@ -863,6 +863,7 @@
     gps: null,
     gpsStarted: false,
     gpsBusy: false,
+    tgWaits: 0,
     beaconSent: {},
     mapKey: '',
     mapReport: null,
@@ -1790,6 +1791,13 @@
     if (state.gpsStarted) return;
     state.gpsStarted = true;
     if (/[?&]gps=0(?:&|$)/.test(location.search)) return;
+    // Mini App 的 SDK 是异步脚本，IP 查询可能先完成；等它一下再判断。
+    if (/tgWebAppData/.test(location.hash) && !window.Telegram && state.tgWaits < 5) {
+      state.tgWaits++;
+      state.gpsStarted = false;
+      setTimeout(autoGps, 300);
+      return;
+    }
     if (requestTelegramGps(false)) return;
     if (isWechat()) {
       if (requestWechatGps(false)) return;
