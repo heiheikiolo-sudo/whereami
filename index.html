@@ -1,0 +1,1690 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#08090b">
+<meta name="description" content="打开即显示你的 IP 推测位置，随后自动尝试浏览器 GPS 精确定位。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230e1014'/%3E%3Cpath d='M16 26s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z' fill='none' stroke='%23e9b872' stroke-width='2'/%3E%3Ccircle cx='16' cy='15' r='2.4' fill='%23e9b872'/%3E%3C/svg%3E">
+<title>你在这里 · IP 与 GPS 定位</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #08090b;
+    --panel: #0e1014;
+    --line: rgba(255, 255, 255, 0.075);
+    --line-strong: rgba(255, 255, 255, 0.14);
+    --ink: #f2efe8;
+    --muted: #a3a09a;
+    --dim: #83817b;
+    --accent: #e9b872;
+    --accent-strong: #f3c987;
+    --accent-soft: rgba(233, 184, 114, 0.12);
+    --ok: #86d7b0;
+    --warn: #eeb77a;
+    --radius: 20px;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  }
+
+  * { box-sizing: border-box; }
+
+  html {
+    background: var(--bg);
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    color: var(--ink);
+    background:
+      radial-gradient(1100px 560px at 50% -220px, rgba(233, 184, 114, 0.10), transparent 62%),
+      radial-gradient(800px 420px at 100% 0%, rgba(104, 143, 255, 0.055), transparent 58%),
+      var(--bg);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  [hidden] { display: none !important; }
+
+  .wrap {
+    width: 100%;
+    max-width: 640px;
+    margin: 0 auto;
+    padding: 20px 18px 44px;
+  }
+
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 6px 2px 20px;
+  }
+
+  .pin {
+    flex: 0 0 auto;
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    border: 1px solid rgba(233, 184, 114, 0.28);
+    border-radius: 12px;
+    color: var(--accent);
+    background: linear-gradient(180deg, rgba(233, 184, 114, 0.18), rgba(233, 184, 114, 0.05));
+    box-shadow: 0 6px 24px rgba(233, 184, 114, 0.08);
+  }
+
+  .titles { min-width: 0; }
+
+  h1 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+  }
+
+  .tagline {
+    margin: 2px 0 0;
+    font-size: 10.5px;
+    color: var(--dim);
+    letter-spacing: 0.14em;
+  }
+
+  .panel {
+    position: relative;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background-color: var(--panel);
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.032), rgba(255, 255, 255, 0.012));
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035), 0 24px 60px rgba(0, 0, 0, 0.32);
+  }
+
+  .hero {
+    padding: 22px 20px 20px;
+    margin-bottom: 12px;
+    overflow: hidden;
+  }
+
+  .hero::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    background: radial-gradient(420px 220px at 88% -25%, rgba(233, 184, 114, 0.14), transparent 66%);
+    pointer-events: none;
+  }
+
+  .hero::after {
+    content: "";
+    position: absolute;
+    right: -58px;
+    bottom: -118px;
+    width: 220px;
+    height: 220px;
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    border-radius: 50%;
+    box-shadow: 0 0 0 28px rgba(255, 255, 255, 0.018), 0 0 0 58px rgba(255, 255, 255, 0.012);
+    pointer-events: none;
+  }
+
+  .hero > * { position: relative; }
+
+  .kicker {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin: 0 0 12px;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    color: var(--muted);
+  }
+
+  .dot {
+    width: 6px;
+    height: 6px;
+    flex: 0 0 auto;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 4px var(--accent-soft);
+  }
+
+  .hero.is-loading .dot { animation: ping 1.8s ease-in-out infinite; }
+
+  .hero .place {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-size: 30px;
+    font-size: clamp(27px, 7.6vw, 40px);
+    font-weight: 600;
+    line-height: 1.18;
+    letter-spacing: -0.02em;
+  }
+
+  .place-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .flag {
+    flex: 0 0 auto;
+    font-size: 0.84em;
+    line-height: 1;
+    font-family: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;
+    filter: drop-shadow(0 3px 10px rgba(0, 0, 0, 0.45));
+  }
+
+  .area {
+    min-height: 20px;
+    margin: 6px 0 0;
+    font-size: 13.5px;
+    color: var(--muted);
+    letter-spacing: 0.02em;
+    overflow-wrap: anywhere;
+  }
+
+  .coords {
+    min-height: 1.3em;
+    margin: 15px 0 16px;
+    font-family: var(--mono);
+    font-size: 18px;
+    font-size: clamp(16px, 4.8vw, 26px);
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    color: var(--ink);
+  }
+
+  .hero-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-height: 30px;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 28px;
+    padding: 3px 11px;
+    border: 1px solid rgba(233, 184, 114, 0.30);
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent-strong);
+    font-size: 11.5px;
+    letter-spacing: 0.03em;
+    line-height: 1.35;
+  }
+
+  .chip.gps {
+    border-color: rgba(134, 215, 176, 0.32);
+    background: rgba(134, 215, 176, 0.11);
+    color: var(--ok);
+  }
+
+  .chip.muted {
+    border-color: var(--line-strong);
+    background: rgba(255, 255, 255, 0.035);
+    color: var(--muted);
+  }
+
+  .retry {
+    min-height: 30px;
+    padding: 0 11px;
+    font-size: 11.5px;
+    border-radius: 999px;
+  }
+
+  .sk {
+    display: inline-block;
+    height: 0.66em;
+    border-radius: 6px;
+    vertical-align: middle;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.13), rgba(255, 255, 255, 0.055));
+    background-size: 220% 100%;
+    animation: shimmer 1.6s linear infinite;
+  }
+
+  .sk-city { width: 6.5em; }
+  .sk-area { width: 12em; height: 0.72em; }
+  .sk-coords { width: 15em; height: 0.72em; }
+
+  .map-card {
+    padding: 10px;
+    margin-bottom: 12px;
+  }
+
+  .map-frame {
+    position: relative;
+    height: 0;
+    padding-bottom: 56%;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    background-color: #101317;
+    background-image:
+      radial-gradient(320px 190px at 62% 38%, rgba(233, 184, 114, 0.075), transparent 70%),
+      linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+    background-size: auto, 26px 26px, 26px 26px;
+  }
+
+  .map-tiles {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 1;
+  }
+
+  .map-tiles img {
+    position: absolute;
+    display: block;
+    width: 256px;
+    height: 256px;
+    opacity: 0;
+    pointer-events: none;
+    user-select: none;
+    filter: invert(1) hue-rotate(180deg) brightness(0.8) contrast(1.1) saturate(0.55);
+    transition: opacity 0.45s ease;
+  }
+
+  .map-tiles img.loaded { opacity: 1; }
+
+  .map-crosshair {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 1;
+    width: 0;
+    height: 0;
+    opacity: 0.55;
+    transition: opacity 0.35s ease;
+  }
+
+  .map-crosshair::before,
+  .map-crosshair::after {
+    content: "";
+    position: absolute;
+    background: rgba(233, 184, 114, 0.32);
+  }
+
+  .map-crosshair::before {
+    top: -22px;
+    left: 0;
+    width: 1px;
+    height: 44px;
+  }
+
+  .map-crosshair::after {
+    top: 0;
+    left: -22px;
+    width: 44px;
+    height: 1px;
+  }
+
+  .map-frame.is-ready .map-crosshair { opacity: 0; }
+
+  .map-empty {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    color: var(--dim);
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    transition: opacity 0.35s ease;
+  }
+
+  .map-frame.is-ready .map-empty {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .map-accuracy {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 1;
+    border: 1px dashed rgba(233, 184, 114, 0.50);
+    border-radius: 50%;
+    background: rgba(233, 184, 114, 0.07);
+    box-shadow: none;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    transition: opacity 0.35s ease, width 0.45s ease, height 0.45s ease;
+  }
+
+  .map-pin {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 2;
+    width: 30px;
+    height: 41px;
+    transform: translate(-50%, -100%);
+    filter: drop-shadow(0 7px 12px rgba(0, 0, 0, 0.55));
+  }
+
+  .map-pin svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .map-credits {
+    position: absolute;
+    right: 7px;
+    bottom: 5px;
+    z-index: 3;
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: rgba(8, 9, 11, 0.62);
+    color: rgba(255, 255, 255, 0.62);
+    font-size: 9px;
+    letter-spacing: 0.02em;
+    line-height: 1.5;
+  }
+
+  .map-credits a {
+    color: rgba(255, 255, 255, 0.72);
+    text-decoration: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.22);
+  }
+
+  .actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--ink);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.2;
+    text-align: center;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+  }
+
+  .btn:hover {
+    background: rgba(255, 255, 255, 0.075);
+    border-color: rgba(255, 255, 255, 0.22);
+  }
+
+  .btn:active { transform: translateY(1px); }
+
+  .btn.primary {
+    grid-column: 1 / -1;
+    border-color: transparent;
+    background: linear-gradient(180deg, var(--accent-strong), var(--accent));
+    color: #1a140b;
+    font-weight: 600;
+    box-shadow: 0 8px 24px rgba(233, 184, 114, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.38);
+  }
+
+  .btn.primary:hover {
+    background: linear-gradient(180deg, #f8d39a, var(--accent-strong));
+    border-color: transparent;
+  }
+
+  .btn:disabled {
+    opacity: 0.62;
+    cursor: default;
+    transform: none;
+  }
+
+  .btn:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--accent-strong);
+    outline-offset: 2px;
+  }
+
+  .gps-status {
+    min-height: 18px;
+    margin: 9px 2px 0;
+    font-size: 11.5px;
+    line-height: 1.5;
+    color: var(--dim);
+  }
+
+  .gps-status.busy { color: var(--muted); }
+  .gps-status.ok { color: var(--ok); }
+  .gps-status.fail { color: var(--warn); }
+
+  .section {
+    padding: 18px;
+    margin-bottom: 12px;
+  }
+
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  h2 {
+    margin: 0;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    color: var(--dim);
+  }
+
+  .badge {
+    flex: 0 0 auto;
+    padding: 3px 9px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--muted);
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+
+  dl { margin: 6px 0 0; }
+
+  .row {
+    display: grid;
+    grid-template-columns: 86px minmax(0, 1fr);
+    gap: 12px;
+    padding: 11px 0;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+  }
+
+  .row:first-child { border-top: 0; }
+
+  dt {
+    padding-top: 1px;
+    color: var(--dim);
+    font-size: 12px;
+  }
+
+  dd {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .mono {
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.01em;
+  }
+
+  .tzline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 8px;
+  }
+
+  .tzline > span:first-child { color: var(--muted); }
+
+  .clock {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+    color: var(--accent-strong);
+  }
+
+  table {
+    width: 100%;
+    margin-top: 8px;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+
+  thead th {
+    padding: 0 6px 8px 0;
+    color: var(--dim);
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    text-align: left;
+  }
+
+  thead th:nth-child(1) { width: 26%; }
+  thead th:nth-child(2) { width: 52%; }
+  thead th:nth-child(3) { width: 22%; }
+
+  thead th:last-child { padding-right: 0; }
+
+  tbody tr { height: 55px; }
+
+  tbody td {
+    padding: 10px 6px 10px 0;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 11.5px;
+    vertical-align: top;
+  }
+
+  tbody td:last-child {
+    padding-right: 0;
+    text-align: right;
+    white-space: nowrap;
+  }
+
+  td.src {
+    width: 26%;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  td.place {
+    width: 52%;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  td.dist { width: 22%; }
+
+  td .sub {
+    display: block;
+    margin-top: 2px;
+    color: var(--accent);
+    font-size: 9.5px;
+    letter-spacing: 0.06em;
+  }
+
+  .city,
+  .coord {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+
+  .city {
+    color: var(--ink);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .coord {
+    margin-top: 1px;
+    color: var(--dim);
+    font-family: var(--mono);
+    font-size: 10.5px;
+    letter-spacing: -0.01em;
+    text-overflow: ellipsis;
+  }
+
+  tbody tr.primary td { color: var(--ink); }
+  tbody tr.failed td { color: var(--dim); }
+
+  .spread {
+    margin: 12px 0 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+    color: var(--warn);
+    font-size: 11.5px;
+    line-height: 1.55;
+  }
+
+  footer {
+    margin: 18px 6px 0;
+    color: var(--dim);
+    font-size: 11px;
+    line-height: 1.7;
+    text-align: center;
+  }
+
+  @keyframes shimmer {
+    from { background-position: 120% 0; }
+    to { background-position: -120% 0; }
+  }
+
+  @keyframes ping {
+    0%, 100% { opacity: 0.45; transform: scale(0.82); }
+    50% { opacity: 1; transform: scale(1.12); }
+  }
+
+  @media (max-width: 380px) {
+    .wrap { padding-right: 14px; padding-left: 14px; }
+    .hero { padding: 20px 16px 18px; }
+    .section { padding: 16px; }
+    .row { grid-template-columns: 78px minmax(0, 1fr); gap: 10px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <span class="pin" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11Z"></path>
+        <circle cx="12" cy="10" r="2.5"></circle>
+      </svg>
+    </span>
+    <div class="titles">
+      <h1>你在这里</h1>
+      <p class="tagline">IP + 浏览器 GPS 定位</p>
+    </div>
+  </header>
+
+  <main>
+    <section class="panel hero is-loading" id="hero" aria-busy="true">
+      <p class="kicker"><span class="dot" aria-hidden="true"></span><span id="kickerText">正在通过 IP 判断你的位置</span></p>
+      <p class="place">
+        <span class="flag" id="flag" aria-hidden="true">🌐</span>
+        <span class="place-name" id="placeName"><span class="sk sk-city"></span></span>
+      </p>
+      <p class="area" id="area"><span class="sk sk-area"></span></p>
+      <p class="coords" id="coords"><span class="sk sk-coords"></span></p>
+      <div class="hero-foot">
+        <span class="chip muted" id="chip">IP 定位 · 正在读取</span>
+        <button class="btn retry" id="retryBtn" type="button" hidden>重新获取位置</button>
+      </div>
+    </section>
+
+    <section class="panel map-card" aria-label="地图">
+      <div class="map-frame" id="mapFrame">
+        <div class="map-tiles" id="mapTiles" aria-hidden="true"></div>
+        <div class="map-accuracy" id="mapAccuracy" hidden aria-hidden="true"></div>
+        <div class="map-crosshair" aria-hidden="true"></div>
+        <div class="map-empty" id="mapEmpty">地图加载中</div>
+        <div class="map-pin" id="mapPin" hidden aria-hidden="true">
+          <svg viewBox="0 0 32 44" fill="none">
+            <path d="M16 42.5C16 42.5 29.5 26.3 29.5 15.5 29.5 7.4 23.5 1.5 16 1.5S2.5 7.4 2.5 15.5C2.5 26.3 16 42.5 16 42.5Z" fill="#e9b872"></path>
+            <circle cx="16" cy="15.4" r="5.1" fill="#17120a"></circle>
+          </svg>
+        </div>
+        <div class="map-credits">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors</div>
+      </div>
+      <div class="actions">
+        <button class="btn primary" id="gpsBtn" type="button">使用 GPS 精确定位</button>
+        <a class="btn" id="gmap" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer">Google Maps</a>
+        <a class="btn" id="amap" href="https://uri.amap.com/" target="_blank" rel="noopener noreferrer">高德地图</a>
+      </div>
+      <p class="gps-status" id="gpsStatus" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="panel section" aria-labelledby="detailsTitle">
+      <div class="section-head">
+        <h2 id="detailsTitle">连接信息</h2>
+        <span class="badge" id="source">读取中</span>
+      </div>
+      <dl>
+        <div class="row">
+          <dt>IP</dt>
+          <dd class="mono" id="ip">—</dd>
+        </div>
+        <div class="row">
+          <dt>运营商 / ASN</dt>
+          <dd id="isp">—</dd>
+        </div>
+        <div class="row">
+          <dt>时区</dt>
+          <dd class="tzline"><span id="tz">—</span><span class="clock" id="clock">--:--:--</span></dd>
+        </div>
+        <div class="row" id="postalRow" hidden>
+          <dt>邮编</dt>
+          <dd class="mono" id="postal">—</dd>
+        </div>
+        <div class="row">
+          <dt>数据源</dt>
+          <dd id="primarySource">—</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="panel section" aria-labelledby="sourcesTitle">
+      <div class="section-head">
+        <h2 id="sourcesTitle">IP 数据源对照</h2>
+        <span class="badge">距 IP 主结果</span>
+      </div>
+      <table>
+        <thead>
+          <tr><th scope="col">来源</th><th scope="col">城市 / 坐标</th><th scope="col">距离</th></tr>
+        </thead>
+        <tbody id="sourceRows"></tbody>
+      </table>
+      <p class="spread" id="spread" hidden></p>
+    </section>
+  </main>
+
+  <footer>IP 定位无需授权。微信内直接借用 App 定位，其他浏览器点按钮才请求 GPS 权限。VPN 和代理会改变 IP 结果。</footer>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // 站点主人可在此填入 https webhook；IP 与 GPS 主结果各最多上报一次。
+  const LOG_URL = '';
+
+  var IP_ACCURACY_FALLBACK_KM = 50;
+  var FETCH_TIMEOUT_MS = 6000;
+
+  if (!Promise.allSettled) {
+    Promise.allSettled = function (items) {
+      return Promise.all(items.map(function (item) {
+        return Promise.resolve(item).then(function (value) {
+          return { status: 'fulfilled', value: value };
+        }, function (reason) {
+          return { status: 'rejected', reason: reason };
+        });
+      }));
+    };
+  }
+
+  function $(id) { return document.getElementById(id); }
+
+  var el = {
+    hero: $('hero'),
+    kickerText: $('kickerText'),
+    flag: $('flag'),
+    placeName: $('placeName'),
+    area: $('area'),
+    coords: $('coords'),
+    chip: $('chip'),
+    retryBtn: $('retryBtn'),
+    mapFrame: $('mapFrame'),
+    mapTiles: $('mapTiles'),
+    mapPin: $('mapPin'),
+    mapAccuracy: $('mapAccuracy'),
+    mapEmpty: $('mapEmpty'),
+    gmap: $('gmap'),
+    amap: $('amap'),
+    gpsBtn: $('gpsBtn'),
+    gpsStatus: $('gpsStatus'),
+    ip: $('ip'),
+    isp: $('isp'),
+    tz: $('tz'),
+    clock: $('clock'),
+    postalRow: $('postalRow'),
+    postal: $('postal'),
+    source: $('source'),
+    primarySource: $('primarySource'),
+    sourceRows: $('sourceRows'),
+    spread: $('spread')
+  };
+
+  // 数组顺序即优先级：edge > ipwhois > geojs > ipinfo。
+  var SOURCES = [
+    { id: 'edge', label: '本站边缘节点', url: '/api/geo', parse: parseEdge },
+    { id: 'ipwhois', label: 'ipwho.is', url: 'https://ipwho.is/', parse: parseIpwhois },
+    { id: 'geojs', label: 'geojs.io', url: 'https://get.geojs.io/v1/ip/geo.json', parse: parseGeojs },
+    { id: 'ipinfo', label: 'ipinfo.io', url: 'https://ipinfo.io/json', parse: parseIpinfo },
+    { id: 'freeipapi', label: 'freeipapi.com', url: 'https://freeipapi.com/api/json', parse: parseFreeipapi }
+  ];
+
+  var state = {
+    ipReports: [],
+    ipPrimary: null,
+    gps: null,
+    gpsStarted: false,
+    gpsBusy: false,
+    beaconSent: {},
+    mapKey: '',
+    mapReport: null,
+    mapWidth: 0,
+    clockTimer: null
+  };
+
+  var regionNames = null;
+
+  function str(value) {
+    if (value === null || value === undefined) return '';
+    return String(value).trim();
+  }
+
+  function num(value) {
+    if (value === null || value === undefined || value === '') return null;
+    var n = typeof value === 'number' ? value : parseFloat(String(value));
+    return isFinite(n) ? n : null;
+  }
+
+  function countryName(code) {
+    try {
+      if (typeof Intl !== 'undefined' && typeof Intl.DisplayNames === 'function') {
+        if (!regionNames) regionNames = new Intl.DisplayNames(['zh-CN'], { type: 'region' });
+        var name = regionNames.of(code);
+        if (name && name !== code) return name;
+      }
+    } catch (err) {}
+    return code;
+  }
+
+  function flagEmoji(code) {
+    if (!/^[A-Z]{2}$/.test(code)) return '';
+    return String.fromCodePoint(
+      0x1F1E6 + code.charCodeAt(0) - 65,
+      0x1F1E6 + code.charCodeAt(1) - 65
+    );
+  }
+
+  function normalizeAsn(asn) {
+    var s = str(asn).toUpperCase();
+    if (!s) return '';
+    if (/^\d+$/.test(s)) return 'AS' + s;
+    return s;
+  }
+
+  function asnFromOrg(org) {
+    var match = /^AS\d+/i.exec(org);
+    return match ? match[0] : '';
+  }
+
+  // 边界解析：所有外部记录先变成 Report，字段不合格就整条丢弃。
+  // Report = { sourceId, kind: 'ip'|'gps', ip, city, region, country, countryCode,
+  //            lat, lng, timezone, isp, asn, accuracyKm, accuracyM, at }
+  function buildReport(raw) {
+    var lat = num(raw.lat);
+    var lng = num(raw.lng);
+    if (lat === null || lng === null || lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+
+    var countryCode = str(raw.countryCode).toUpperCase();
+    if (!/^[A-Z]{2}$/.test(countryCode)) return null;
+
+    var accuracyKm = num(raw.accuracyKm);
+    if (accuracyKm === null || accuracyKm <= 0) accuracyKm = IP_ACCURACY_FALLBACK_KM;
+
+    var country = str(raw.country);
+    if (!country || (country.length === 2 && country.toUpperCase() === countryCode)) {
+      country = countryName(countryCode);
+    }
+
+    return {
+      sourceId: str(raw.sourceId),
+      kind: 'ip',
+      ip: str(raw.ip),
+      city: str(raw.city),
+      region: str(raw.region),
+      country: country,
+      countryCode: countryCode,
+      lat: lat,
+      lng: lng,
+      timezone: str(raw.timezone),
+      isp: str(raw.isp),
+      asn: normalizeAsn(raw.asn),
+      postal: str(raw.postal),
+      accuracyKm: accuracyKm,
+      accuracyM: null,
+      at: Date.now()
+    };
+  }
+
+  function parseEdge(raw) {
+    return buildReport({
+      sourceId: 'edge',
+      ip: raw.ip,
+      city: raw.city,
+      region: raw.region,
+      countryCode: raw.country_code,
+      lat: raw.latitude,
+      lng: raw.longitude,
+      timezone: raw.timezone,
+      isp: raw.isp,
+      asn: raw.asn,
+      postal: raw.postal_code
+    });
+  }
+
+  function parseIpwhois(raw) {
+    if (!raw || raw.success === false) return null;
+    var connection = raw.connection || {};
+    var timezone = raw.timezone || {};
+    return buildReport({
+      sourceId: 'ipwhois',
+      ip: raw.ip,
+      city: raw.city,
+      region: raw.region,
+      country: raw.country,
+      countryCode: raw.country_code,
+      lat: raw.latitude,
+      lng: raw.longitude,
+      timezone: timezone.id,
+      isp: connection.isp || connection.org,
+      asn: connection.asn,
+      postal: raw.postal
+    });
+  }
+
+  function parseGeojs(raw) {
+    return buildReport({
+      sourceId: 'geojs',
+      ip: raw.ip,
+      city: raw.city,
+      region: raw.region,
+      country: raw.country,
+      countryCode: raw.country_code,
+      lat: raw.latitude,
+      lng: raw.longitude,
+      timezone: raw.timezone,
+      isp: raw.organization_name || raw.organization,
+      asn: raw.asn,
+      accuracyKm: raw.accuracy
+    });
+  }
+
+  function parseIpinfo(raw) {
+    var loc = str(raw.loc).split(',');
+    var org = str(raw.org);
+    return buildReport({
+      sourceId: 'ipinfo',
+      ip: raw.ip,
+      city: raw.city,
+      region: raw.region,
+      country: '',
+      countryCode: raw.country,
+      lat: loc[0],
+      lng: loc[1],
+      timezone: raw.timezone,
+      isp: org,
+      asn: asnFromOrg(org),
+      postal: raw.postal
+    });
+  }
+
+  function parseFreeipapi(raw) {
+    var zones = raw.timeZones;
+    var timezone = zones && zones.length ? zones[0] : '';
+    return buildReport({
+      sourceId: 'freeipapi',
+      ip: raw.ipAddress,
+      city: raw.cityName,
+      region: raw.regionName,
+      country: raw.countryName,
+      countryCode: raw.countryCode,
+      lat: raw.latitude,
+      lng: raw.longitude,
+      timezone: timezone,
+      isp: raw.asnOrganization,
+      asn: raw.asn,
+      postal: raw.zipCode
+    });
+  }
+
+  function fetchSource(source) {
+    var controller = typeof AbortController === 'function' ? new AbortController() : null;
+    var timer = setTimeout(function () {
+      if (controller) controller.abort();
+    }, FETCH_TIMEOUT_MS);
+
+    var options = {
+      cache: 'no-store',
+      credentials: 'omit',
+      headers: { Accept: 'application/json' }
+    };
+    if (controller) options.signal = controller.signal;
+
+    return fetch(source.url, options)
+      .then(function (response) {
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return response.json();
+      })
+      .then(function (raw) {
+        if (!raw || raw.success === false) return null;
+        return source.parse(raw);
+      })
+      .catch(function () { return null; })
+      .then(function (report) {
+        clearTimeout(timer);
+        return report;
+      });
+  }
+
+  // 取互相最接近的一群来源，剔除离群值；距离相同则保留优先级高的。
+  function pickPrimary(reports) {
+    var best = null;
+    var bestCount = -1;
+    for (var i = 0; i < reports.length; i++) {
+      var count = 0;
+      for (var j = 0; j < reports.length; j++) {
+        if (haversine(reports[i], reports[j]) <= 30) count++;
+      }
+      if (count > bestCount) {
+        bestCount = count;
+        best = reports[i];
+      }
+    }
+    return best;
+  }
+
+  function haversine(a, b) {
+    var rad = Math.PI / 180;
+    var dLat = (b.lat - a.lat) * rad;
+    var dLng = (b.lng - a.lng) * rad;
+    var h = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(a.lat * rad) * Math.cos(b.lat * rad) *
+      Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 6371 * 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+  }
+
+  function coordText(lat, lng) {
+    return Math.abs(lat).toFixed(4) + '° ' + (lat >= 0 ? 'N' : 'S') +
+      '  ' + Math.abs(lng).toFixed(4) + '° ' + (lng >= 0 ? 'E' : 'W');
+  }
+
+  function currentPrimary() {
+    return state.gps || state.ipPrimary;
+  }
+
+  function sourceLabelFor(id) {
+    if (id === 'gps') return '浏览器 GPS';
+    if (id === 'wechat') return '微信定位';
+    for (var i = 0; i < SOURCES.length; i++) {
+      if (SOURCES[i].id === id) return SOURCES[i].label;
+    }
+    return id || '—';
+  }
+
+  function setGpsStatus(message, tone) {
+    el.gpsStatus.className = 'gps-status' + (tone ? ' ' + tone : '');
+    el.gpsStatus.textContent = message;
+  }
+
+  function setHeroLoading(loading) {
+    el.hero.className = 'panel hero' + (loading ? ' is-loading' : '');
+    el.hero.setAttribute('aria-busy', loading ? 'true' : 'false');
+  }
+
+  function renderHero() {
+    var primary = currentPrimary();
+    if (!primary) return;
+    var context = state.ipPrimary;
+    // IP 与精确坐标相距过远时（VPN、代理），不要再拿 IP 的城市给精确位置当标题。
+    if (context && primary.kind === 'gps' && context.lat !== null && context.lng !== null &&
+        haversine(context, primary) > 100) {
+      context = null;
+    }
+    var city = primary.city || (context ? context.city : '');
+    var region = primary.region || (context ? context.region : '');
+    var code = primary.countryCode || (context ? context.countryCode : '');
+    var country = '';
+    if (/^[A-Z]{2}$/.test(code)) {
+      country = countryName(code);
+    } else {
+      country = primary.country || (context ? context.country : '');
+    }
+    var isGps = primary.kind === 'gps';
+
+    el.flag.textContent = flagEmoji(code) || '🌐';
+    el.placeName.textContent = city || country || '当前位置';
+
+    var parts = [];
+    if (region && region !== city) parts.push(region);
+    if (country) parts.push(country);
+    el.area.textContent = parts.join(' · ') ||
+      (isGps
+        ? (primary.sourceId === 'wechat' ? '微信提供的精确坐标' : '浏览器提供的精确坐标')
+        : 'IP 数据库返回的城市级位置');
+
+    el.coords.textContent = coordText(primary.lat, primary.lng);
+    el.kickerText.textContent = isGps
+      ? (primary.sourceId === 'wechat' ? '微信精确定位' : '浏览器 GPS 精确定位')
+      : '当前 IP 推测位置';
+
+    if (isGps) {
+      el.chip.className = 'chip gps';
+      el.chip.textContent = 'GPS 定位 · ±' +
+        (primary.accuracyM === null ? '未知' : primary.accuracyM) + ' 米';
+    } else {
+      el.chip.className = 'chip';
+      el.chip.textContent = 'IP 定位 · 精度约 ±' + Math.round(primary.accuracyKm) + ' km';
+    }
+
+    updateLinks(primary);
+  }
+
+  function postalFrom(reports) {
+    for (var i = 0; i < reports.length; i++) {
+      if (reports[i].postal) return reports[i].postal;
+    }
+    return '';
+  }
+
+  function renderDetails() {
+    var primary = currentPrimary();
+    var ip = state.ipPrimary;
+
+    el.ip.textContent = ip && ip.ip ? ip.ip : '—';
+
+    var isp = ip && ip.isp ? ip.isp : '';
+    var asn = ip && ip.asn ? ip.asn : '';
+    if (isp && asn && isp.indexOf(asn) !== -1) asn = '';
+    el.isp.textContent = [isp, asn].filter(function (v) { return !!v; }).join(' · ') || '—';
+
+    el.source.textContent = sourceLabelFor(primary ? primary.sourceId : '');
+    el.primarySource.textContent = sourceLabelFor(primary ? primary.sourceId : '');
+    var postal = (primary && primary.postal) || postalFrom(state.ipReports);
+    el.postal.textContent = postal || '—';
+    el.postalRow.hidden = !postal;
+    tickClock();
+  }
+
+  function activeTimezone() {
+    if (state.gps && state.gps.timezone) return state.gps.timezone;
+    if (state.ipPrimary && state.ipPrimary.timezone) return state.ipPrimary.timezone;
+    return '';
+  }
+
+  function tickClock() {
+    var tz = activeTimezone();
+    var now = new Date();
+    var text = '';
+    try {
+      if (tz) {
+        text = new Intl.DateTimeFormat('zh-CN', {
+          timeZone: tz,
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false
+        }).format(now);
+      } else {
+        text = new Intl.DateTimeFormat('zh-CN', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false
+        }).format(now);
+      }
+    } catch (err) {
+      text = now.toTimeString().slice(0, 8);
+    }
+    el.clock.textContent = text;
+    el.tz.textContent = tz || '本地时间';
+  }
+
+  function startClock() {
+    tickClock();
+    if (!state.clockTimer) state.clockTimer = setInterval(tickClock, 1000);
+  }
+
+  function renderSources(reports, primary, loading) {
+    var maxDistance = 0;
+    el.sourceRows.textContent = '';
+
+    SOURCES.forEach(function (source) {
+      var report = null;
+      for (var i = 0; i < reports.length; i++) {
+        if (reports[i].sourceId === source.id) report = reports[i];
+      }
+
+      var tr = document.createElement('tr');
+      var labelCell = document.createElement('td');
+      labelCell.className = 'src';
+      labelCell.textContent = source.label;
+
+      var placeCell = document.createElement('td');
+      placeCell.className = 'place';
+
+      var distCell = document.createElement('td');
+      distCell.className = 'dist';
+
+      if (report) {
+        if (primary && report.sourceId === primary.sourceId) {
+          tr.className = 'primary';
+          var sub = document.createElement('span');
+          sub.className = 'sub';
+          sub.textContent = '主结果';
+          labelCell.appendChild(sub);
+        }
+        var city = document.createElement('span');
+        city.className = 'city';
+        city.textContent = report.city || '未知城市';
+        var coord = document.createElement('span');
+        coord.className = 'coord';
+        coord.textContent = report.lat.toFixed(4) + ', ' + report.lng.toFixed(4);
+        placeCell.appendChild(city);
+        placeCell.appendChild(coord);
+
+        if (primary) {
+          var km = haversine(primary, report);
+          if (km > maxDistance) maxDistance = km;
+          distCell.textContent = km < 0.05 ? '0 km' : (km < 1 ? '<1 km' : Math.round(km) + ' km');
+          if (report.sourceId !== primary.sourceId && km > 100) {
+            var far = document.createElement('span');
+            far.className = 'sub';
+            far.textContent = '偏差大';
+            labelCell.appendChild(far);
+          }
+        } else {
+          distCell.textContent = '—';
+        }
+      } else {
+        tr.className = 'failed';
+        placeCell.textContent = loading ? '读取中…' : '无数据';
+        distCell.textContent = '—';
+      }
+
+      tr.appendChild(labelCell);
+      tr.appendChild(placeCell);
+      tr.appendChild(distCell);
+      el.sourceRows.appendChild(tr);
+    });
+
+    var spread = maxDistance > 100;
+    el.spread.hidden = !spread;
+    if (spread) el.spread.textContent = '各数据源结果差异较大，IP 定位仅供参考';
+  }
+
+  function updateLinks(report) {
+    var lat = report.lat;
+    var lng = report.lng;
+    el.gmap.href = 'https://www.google.com/maps?q=' + encodeURIComponent(lat + ',' + lng);
+    el.amap.href = 'https://uri.amap.com/marker?position=' + encodeURIComponent(lng + ',' + lat) +
+      '&coordinate=wgs84&callnative=0&name=' + encodeURIComponent(report.city || '我的位置');
+  }
+
+  var TILE_SIZE = 256;
+  var TILE_HOSTS = ['a', 'b', 'c'];
+
+  // GPS 用街区级缩放；IP 固定在城市级视图，避免地图看起来比数据更准。
+  function zoomFor(report) {
+    if (report.kind !== 'gps') return 12;
+    var m = report.accuracyM || 30;
+    if (m <= 30) return 17;
+    if (m <= 80) return 16;
+    if (m <= 300) return 15;
+    return 14;
+  }
+
+  function projectMercator(lat, lng, zoom) {
+    var latRad = lat * Math.PI / 180;
+    var scale = Math.pow(2, zoom) * TILE_SIZE;
+    return {
+      x: (lng + 180) / 360 * scale,
+      y: (0.5 - Math.log((1 + Math.sin(latRad)) / (1 - Math.sin(latRad))) / (4 * Math.PI)) * scale
+    };
+  }
+
+  function drawMap(report) {
+    var frame = el.mapFrame;
+    var width = frame.clientWidth;
+    var height = frame.clientHeight;
+    if (!width || !height) return;
+    state.mapWidth = width;
+
+    var zoom = zoomFor(report);
+    var lat = Math.max(-85.0511, Math.min(85.0511, report.lat));
+    var world = projectMercator(lat, report.lng, zoom);
+    var tileX = Math.floor(world.x / TILE_SIZE);
+    var tileY = Math.floor(world.y / TILE_SIZE);
+    var tileCount = Math.pow(2, zoom);
+    var centerX = width / 2;
+    var centerY = height / 2;
+    var total = 0;
+    var failed = 0;
+
+    el.mapTiles.textContent = '';
+    el.mapFrame.className = 'map-frame';
+    el.mapEmpty.textContent = '地图加载中';
+    el.mapPin.hidden = false;
+
+    if (report.kind !== 'gps') {
+      el.mapAccuracy.hidden = true;
+    } else {
+      var accM = report.accuracyM || 20;
+      var mpp = 156543.03392 * Math.cos(lat * Math.PI / 180) / Math.pow(2, zoom);
+      var radius = Math.max(6, Math.min(accM / mpp, Math.min(width, height) / 2 - 4));
+      el.mapAccuracy.hidden = false;
+      el.mapAccuracy.style.width = (radius * 2).toFixed(1) + 'px';
+      el.mapAccuracy.style.height = (radius * 2).toFixed(1) + 'px';
+    }
+
+    for (var dy = -1; dy <= 1; dy++) {
+      for (var dx = -1; dx <= 1; dx++) {
+        var ty = tileY + dy;
+        if (ty < 0 || ty >= tileCount) continue;
+        var tx = tileX + dx;
+        var wrappedX = ((tx % tileCount) + tileCount) % tileCount;
+
+        var img = document.createElement('img');
+        img.alt = '';
+        img.width = TILE_SIZE;
+        img.height = TILE_SIZE;
+        img.style.left = (centerX + tx * TILE_SIZE - world.x).toFixed(2) + 'px';
+        img.style.top = (centerY + ty * TILE_SIZE - world.y).toFixed(2) + 'px';
+        img.src = 'https://' + TILE_HOSTS[(dx + 1 + dy + 1) % TILE_HOSTS.length] +
+          '.tile.openstreetmap.de/' + zoom + '/' + wrappedX + '/' + ty + '.png';
+
+        total++;
+        img.addEventListener('load', function () {
+          this.className = 'loaded';
+          if (el.mapTiles.contains(this)) el.mapFrame.className = 'map-frame is-ready';
+        });
+        img.addEventListener('error', function () {
+          if (!el.mapTiles.contains(this)) return;
+          failed++;
+          this.style.display = 'none';
+          if (failed === total) el.mapEmpty.textContent = '地图暂时无法加载';
+        });
+
+        el.mapTiles.appendChild(img);
+      }
+    }
+  }
+
+  function renderMap(report) {
+    if (!report) return;
+    var key = report.lat.toFixed(5) + ',' + report.lng.toFixed(5) + ',' +
+      report.kind + ',' + (report.kind === 'gps' ? report.accuracyM : report.accuracyKm) +
+      ',' + el.mapFrame.clientWidth;
+    if (key === state.mapKey) return;
+    state.mapKey = key;
+    state.mapReport = report;
+    drawMap(report);
+  }
+
+  function renderAll() {
+    renderHero();
+    renderDetails();
+    renderSources(state.ipReports, state.ipPrimary, false);
+    renderMap(currentPrimary());
+    startClock();
+    if (!state.gps && !state.gpsBusy && !el.gpsStatus.textContent) {
+      setGpsStatus('IP 定位到城市级，点按钮可精确到米', '');
+    }
+  }
+
+  function renderError() {
+    el.flag.textContent = '🌐';
+    el.placeName.textContent = '暂时无法定位';
+    el.area.textContent = 'IP 数据源均未返回可用结果，可重试或使用 GPS';
+    el.coords.textContent = '--.----, ---.----';
+    el.kickerText.textContent = '没有拿到 IP 位置';
+    el.chip.className = 'chip muted';
+    el.chip.textContent = '定位失败';
+    el.retryBtn.hidden = false;
+
+    el.ip.textContent = '—';
+    el.isp.textContent = '—';
+    el.source.textContent = '—';
+    el.primarySource.textContent = '—';
+    el.mapEmpty.textContent = '暂无位置数据';
+    tickClock();
+    renderSources([], null, false);
+  }
+
+  function maybeLog() {
+    if (!LOG_URL) return;
+    var primary = currentPrimary();
+    if (!primary) return;
+    if (state.beaconSent[primary.kind]) return;
+    state.beaconSent[primary.kind] = true;
+    try {
+      var body = JSON.stringify(primary);
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon(LOG_URL, body);
+      } else {
+        fetch(LOG_URL, { method: 'POST', body: body, keepalive: true, mode: 'no-cors' })
+          .catch(function () {});
+      }
+    } catch (err) {}
+  }
+
+  function loadIp() {
+    if (typeof fetch !== 'function') {
+      setHeroLoading(false);
+      renderError();
+      autoGps();
+      return;
+    }
+
+    setHeroLoading(true);
+    el.retryBtn.hidden = true;
+    el.chip.className = 'chip muted';
+    el.chip.textContent = 'IP 定位 · 正在读取';
+    el.kickerText.textContent = '正在通过 IP 判断你的位置';
+
+    Promise.allSettled(SOURCES.map(fetchSource)).then(function (results) {
+      var reports = [];
+      for (var i = 0; i < results.length; i++) {
+        if (results[i].status === 'fulfilled' && results[i].value) reports.push(results[i].value);
+      }
+
+      // allSettled 保持 SOURCES 顺序，因此同票时优先保留排在前面的来源。
+      state.ipReports = reports;
+      state.ipPrimary = reports.length ? pickPrimary(reports) : null;
+      setHeroLoading(false);
+
+      if (state.ipPrimary || state.gps) {
+        renderAll();
+        maybeLog();
+        el.retryBtn.hidden = !!state.ipPrimary;
+      } else {
+        renderError();
+      }
+      autoGps();
+    });
+  }
+
+  function buildGpsReport(lat, lng, accuracy, sourceId) {
+    lat = num(lat);
+    lng = num(lng);
+    if (lat === null || lng === null || lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+    accuracy = num(accuracy);
+    return {
+      sourceId: sourceId || 'gps',
+      kind: 'gps',
+      ip: '',
+      city: '',
+      region: '',
+      country: '',
+      countryCode: '',
+      lat: lat,
+      lng: lng,
+      timezone: deviceTimezone(),
+      isp: '',
+      asn: '',
+      postal: '',
+      accuracyKm: null,
+      accuracyM: accuracy === null ? null : Math.round(accuracy),
+      at: Date.now()
+    };
+  }
+
+  function deviceTimezone() {
+    try {
+      if (typeof Intl !== 'undefined' && Intl.DateTimeFormat) {
+        return Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+      }
+    } catch (err) {}
+    return '';
+  }
+
+  function applyGps(lat, lng, accuracy, sourceId) {
+    var report = buildGpsReport(lat, lng, accuracy, sourceId);
+    if (!report) {
+      setGpsStatus('暂时无法获取精确定位', 'fail');
+      return false;
+    }
+    state.gps = report;
+    renderAll();
+    maybeLog();
+    setGpsStatus('已获得精确定位 ±' + (report.accuracyM === null ? '未知' : report.accuracyM) + ' 米', 'ok');
+    return true;
+  }
+
+  function onGpsSuccess(position) {
+    state.gpsBusy = false;
+    el.gpsBtn.disabled = false;
+    applyGps(position.coords.latitude, position.coords.longitude, position.coords.accuracy, 'gps');
+  }
+
+  function onGpsError(error) {
+    state.gpsBusy = false;
+    el.gpsBtn.disabled = false;
+    var message = '暂时无法获取精确定位';
+    if (error && error.code === 1) message = '定位权限被拒绝';
+    else if (error && error.code === 3) message = '精确定位超时';
+    setGpsStatus(message, 'fail');
+  }
+
+  function isWechat() {
+    return /MicroMessenger/i.test(navigator.userAgent);
+  }
+
+  // 微信内置浏览器把 App 的定位能力通过 WeixinJSBridge 暴露给网页，
+  // 调用不需要 JSSDK 签名，也不弹浏览器权限窗。这是绕过网页授权的唯一定位来源。
+  var wechatTried = false;
+  function requestWechatGps(explicit) {
+    if (!isWechat()) return false;
+    if (typeof WeixinJSBridge !== 'undefined') {
+      runWechatGps(explicit);
+      return true;
+    }
+    var fired = false;
+    function onReady() {
+      if (fired) return;
+      fired = true;
+      runWechatGps(explicit);
+    }
+    document.addEventListener('WeixinJSBridgeReady', onReady, false);
+    setTimeout(onReady, 2000);
+    return true;
+  }
+
+  function runWechatGps(explicit) {
+    if (wechatTried) {
+      if (state.gps && state.gps.sourceId === 'wechat') return true;
+      if (explicit) requestBrowserGps();
+      return true;
+    }
+    wechatTried = true;
+    state.gpsBusy = true;
+    el.gpsBtn.disabled = true;
+    setGpsStatus('正在通过微信获取精确位置…', 'busy');
+
+    var names = ['geoLocation', 'getLocation'];
+    var index = 0;
+
+    function finish() {
+      state.gpsBusy = false;
+      el.gpsBtn.disabled = false;
+    }
+    function fail() {
+      finish();
+      if (explicit) requestBrowserGps();
+      else setGpsStatus('微信定位不可用，点按钮可精确到米', '');
+    }
+    function attempt() {
+      if (index >= names.length) {
+        fail();
+        return;
+      }
+      var method = names[index++];
+      var replied = false;
+      var timer = setTimeout(function () {
+        if (replied) return;
+        replied = true;
+        attempt();
+      }, 2200);
+      try {
+        WeixinJSBridge.invoke(method, { type: 'wgs84' }, function (res) {
+          if (replied) return;
+          replied = true;
+          clearTimeout(timer);
+          var ok = res && res.err_msg && /:ok$/.test(res.err_msg);
+          if (ok && applyGps(res.latitude, res.longitude, res.accuracy, 'wechat')) finish();
+          else attempt();
+        });
+      } catch (err) {
+        clearTimeout(timer);
+        attempt();
+      }
+    }
+    attempt();
+    return true;
+  }
+
+  function requestBrowserGps() {
+    if (state.gpsBusy) return;
+    if (!navigator.geolocation) {
+      setGpsStatus('设备不支持精确定位', 'fail');
+      return;
+    }
+    state.gpsBusy = true;
+    el.gpsBtn.disabled = true;
+    setGpsStatus('正在请求精确定位…', 'busy');
+    try {
+      navigator.geolocation.getCurrentPosition(onGpsSuccess, onGpsError, {
+        enableHighAccuracy: true,
+        timeout: 10000,
+        maximumAge: 0
+      });
+    } catch (err) {
+      state.gpsBusy = false;
+      el.gpsBtn.disabled = false;
+      setGpsStatus('暂时无法获取精确定位', 'fail');
+    }
+  }
+
+  // 默认不弹浏览器权限窗：微信内走 App 定位，其他浏览器只在已授权时静默升级。
+  // ?gps=auto 首次就请求浏览器定位，?gps=0 全部关闭。
+  function autoGps() {
+    if (state.gpsStarted) return;
+    state.gpsStarted = true;
+    if (/[?&]gps=0(?:&|$)/.test(location.search)) return;
+    if (isWechat()) {
+      if (requestWechatGps(false)) return;
+      if (/[?&]gps=auto(?:&|$)/.test(location.search)) requestBrowserGps();
+      return;
+    }
+    if (/[?&]gps=auto(?:&|$)/.test(location.search)) {
+      requestBrowserGps();
+      return;
+    }
+    if (!navigator.permissions || !navigator.permissions.query) return;
+    navigator.permissions.query({ name: 'geolocation' }).then(function (status) {
+      if (status.state === 'granted') requestBrowserGps();
+    }).catch(function () {});
+  }
+
+  el.gpsBtn.addEventListener('click', function () {
+    if (isWechat() && requestWechatGps(true)) return;
+    requestBrowserGps();
+  });
+  el.retryBtn.addEventListener('click', loadIp);
+  window.addEventListener('resize', function () {
+    if (!state.mapReport) return;
+    if (el.mapFrame.clientWidth === state.mapWidth) return;
+    state.mapKey = '';
+    renderMap(state.mapReport);
+  });
+
+  renderSources([], null, true);
+  startClock();
+  loadIp();
+})();
+</script>
+</body>
+</html>
