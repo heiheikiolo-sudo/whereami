@@ -850,6 +850,7 @@
   // 数组顺序即优先级：edge > ipwhois > geojs > ipinfo。
   var SOURCES = [
     { id: 'edge', label: '本站边缘节点', url: '/api/geo', parse: parseEdge },
+    { id: 'cloudflare', label: 'Cloudflare', url: 'https://speed.cloudflare.com/meta', parse: parseCloudflare },
     { id: 'ipwhois', label: 'ipwho.is', url: 'https://ipwho.is/', parse: parseIpwhois },
     { id: 'geojs', label: 'geojs.io', url: 'https://get.geojs.io/v1/ip/geo.json', parse: parseGeojs },
     { id: 'ipinfo', label: 'ipinfo.io', url: 'https://ipinfo.io/json', parse: parseIpinfo },
@@ -968,6 +969,23 @@
     });
   }
 
+  function parseCloudflare(raw) {
+    if (!raw || !raw.clientIp) return null;
+    return buildReport({
+      sourceId: 'cloudflare',
+      ip: raw.clientIp,
+      city: raw.city,
+      region: raw.region,
+      country: raw.country,
+      countryCode: raw.country,
+      lat: raw.latitude,
+      lng: raw.longitude,
+      isp: raw.asOrganization,
+      asn: raw.asn,
+      postal: raw.postalCode
+    });
+  }
+
   function parseIpwhois(raw) {
     if (!raw || raw.success === false) return null;
     var connection = raw.connection || {};
@@ -1043,7 +1061,7 @@
     });
   }
 
-  function fetchSource(source) {
+  function fetchSource(source, url) {
     var controller = typeof AbortController === 'function' ? new AbortController() : null;
     var timer = setTimeout(function () {
       if (controller) controller.abort();
@@ -1056,7 +1074,7 @@
     };
     if (controller) options.signal = controller.signal;
 
-    return fetch(source.url, options)
+    return fetch(url || source.url, options)
       .then(function (response) {
         if (!response.ok) throw new Error('HTTP ' + response.status);
         return response.json();
@@ -1069,6 +1087,40 @@
       .then(function (report) {
         clearTimeout(timer);
         return report;
+      });
+  }
+
+  // ipinfo 的 /json 按浏览器当时选的 IP 族返回，可能走 IPv4；用 Cloudflare 看到的
+  // 同一个 IP 再查一次，避免同一访客的 IPv4 与 IPv6 结果被当成两条独立证据。
+  function refineIpinfo(reports) {
+    var ip = '';
+    for (var i = 0; i < reports.length; i++) {
+      if (reports[i].sourceId === 'cloudflare' && reports[i].ip) {
+        ip = reports[i].ip;
+        break;
+      }
+    }
+    if (!ip || !/^[0-9a-f:.]+$/i.test(ip)) return Promise.resolve(reports);
+    var current = null;
+    for (var j = 0; j < reports.length; j++) {
+      if (reports[j].sourceId === 'ipinfo') {
+        current = reports[j];
+        break;
+      }
+    }
+    if (current && current.ip === ip) return Promise.resolve(reports);
+
+    return fetchSource({ parse: parseIpinfo }, 'https://ipinfo.io/' + ip + '/json')
+      .then(function (report) {
+        if (!report) return reports;
+        var replaced = false;
+        var next = reports.map(function (item) {
+          if (item.sourceId !== 'ipinfo') return item;
+          replaced = true;
+          return report;
+        });
+        if (!replaced) next.push(report);
+        return next;
       });
   }
 
@@ -1478,26 +1530,33 @@
     el.chip.textContent = 'IP 定位 · 正在读取';
     el.kickerText.textContent = '正在通过 IP 判断你的位置';
 
-    Promise.allSettled(SOURCES.map(fetchSource)).then(function (results) {
+    Promise.allSettled(SOURCES.map(function (source) { return fetchSource(source); })).then(function (results) {
       var reports = [];
       for (var i = 0; i < results.length; i++) {
         if (results[i].status === 'fulfilled' && results[i].value) reports.push(results[i].value);
       }
-
-      // allSettled 保持 SOURCES 顺序，因此同票时优先保留排在前面的来源。
-      state.ipReports = reports;
-      state.ipPrimary = reports.length ? pickPrimary(reports) : null;
-      setHeroLoading(false);
-
-      if (state.ipPrimary || state.gps) {
-        renderAll();
-        maybeLog();
-        el.retryBtn.hidden = !!state.ipPrimary;
-      } else {
-        renderError();
-      }
+      commitReports(reports);
       autoGps();
+      // 同一 IP 的二次核对在后台完成，先让首屏出来。
+      return refineIpinfo(reports).then(function (refined) {
+        if (refined !== reports && refined.length) commitReports(refined);
+      });
     });
+  }
+
+  function commitReports(reports) {
+    // allSettled 保持 SOURCES 顺序，因此同票时优先保留排在前面的来源。
+    state.ipReports = reports;
+    state.ipPrimary = reports.length ? pickPrimary(reports) : null;
+    setHeroLoading(false);
+
+    if (state.ipPrimary || state.gps) {
+      renderAll();
+      maybeLog();
+      el.retryBtn.hidden = !!state.ipPrimary;
+    } else {
+      renderError();
+    }
   }
 
   function buildGpsReport(lat, lng, accuracy, sourceId) {

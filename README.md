@@ -4,7 +4,8 @@
 
 主要功能：
 
-- 并行查询五个来源：本站边缘节点 `/api/geo`、ipwho.is、geojs.io、ipinfo.io、freeipapi.com。6 秒超时，失败自动跳过。
+- 并行查询六个来源：本站边缘节点 `/api/geo`、Cloudflare `speed.cloudflare.com/meta`、ipwho.is、geojs.io、ipinfo.io、freeipapi.com。6 秒超时，失败自动跳过。
+- 双栈网络下 IPv4 和 IPv6 的归属地可能被不同数据库判到不同城市。Cloudflare 返回的 `clientIp` 会作为本次访客的基准 IP，再拿它向 ipinfo 查一次，替换掉 `/json` 按浏览器出口族返回的那条，避免把同一台设备的 IPv4 和 IPv6 当成两条独立证据。
 - 主结果取互相最接近的一组来源，剔除 100 km 外的离群值，不平均坐标。每个成功来源的城市、坐标与距主结果的距离都列在表里；偏差超过 100 km 的会标「偏差大」。
 - 微信内置浏览器（UA 含 `MicroMessenger`）优先调用 `WeixinJSBridge.invoke('geoLocation')`，等价于 `wx.getLocation`，但不需要公众号 AppID、签名或 JS 安全域名。它走微信 App 的位置权限，不弹浏览器权限窗，通常也没有网页权限窗；实测返回的 `accuracy` 直接进页面。失败后才退回浏览器 GPS。
 - 在 Telegram Mini App 里运行时，优先用 `Telegram.WebApp.LocationManager`。已授权就直接取坐标，未授权保持 IP 结果，点按钮才弹 Telegram 原生授权。普通 Telegram 链接走浏览器 GPS。
@@ -129,5 +130,6 @@ const LOG_URL = '';
 - [IPIP 高精度定位接口](https://www.ipip.net/document/api_ipgeo.html)、[埃文 IPPlus360 街道级 API](https://mall.ipplus360.com/pros/IPVFourGeoAPI)
 - [W3C Geolocation API](https://www.w3.org/TR/geolocation/)：用户许可与精度定义
 - [linux.do 关于拒绝后换域名再请求的讨论](https://linux.do/t/topic/2589179?page=2)
+- [Cloudflare Speed `meta`](https://speed.cloudflare.com/meta)：返回访客 `clientIp`、城市与坐标，浏览器可直接跨域请求
 - [Telegram Mini Apps 文档](https://core.telegram.org/bots/webapps)：`LocationManager`、`location_requested`
 - Telegram 客户端源码：`BotWebViewContainer.java` 的 `onGeolocationPermissionsShowPrompt`，以及 `ArticleViewer.java` 未启用 WebView 定位
