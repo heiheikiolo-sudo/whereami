@@ -129,3 +129,5 @@ const LOG_URL = '';
 - [IPIP 高精度定位接口](https://www.ipip.net/document/api_ipgeo.html)、[埃文 IPPlus360 街道级 API](https://mall.ipplus360.com/pros/IPVFourGeoAPI)
 - [W3C Geolocation API](https://www.w3.org/TR/geolocation/)：用户许可与精度定义
 - [linux.do 关于拒绝后换域名再请求的讨论](https://linux.do/t/topic/2589179?page=2)
+- [Telegram Mini Apps 文档](https://core.telegram.org/bots/webapps)：`LocationManager`、`location_requested`
+- Telegram 客户端源码：`BotWebViewContainer.java` 的 `onGeolocationPermissionsShowPrompt`，以及 `ArticleViewer.java` 未启用 WebView 定位
