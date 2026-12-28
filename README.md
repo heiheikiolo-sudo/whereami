@@ -15,6 +15,8 @@
 
 ## 部署
 
+线上地址：<https://heiheikiolo-sudo.github.io/whereami/>
+
 ### 1. GitHub Pages
 
 把 `index.html` 推到仓库根目录，在仓库 Settings → Pages 选择分支根目录。GitHub 提供 HTTPS，浏览器 GPS 可用。纯静态部署没有 `/api/geo`，该行会显示「无数据」，其余四个来源正常工作。
@@ -79,6 +81,10 @@ python3 -m http.server 8765
 5. **服务端 Google Geolocation API。** 提交 WiFi 接入点或基站观测换坐标，精度可以很高。问题是从普通网页读不到 WiFi 列表，观测数据得由原生 App、系统或用户提供，纯网页拿不到这份输入。
 
 结论：普通浏览器里，未授权时精度上限就是 IP 的城市级；微信内可以借 App 拿到米级；要街道级又不弹窗，只能买更细的 IP 库，而且它仍然是「这段 IP 登记在哪」，不是「这个人在哪」。
+
+### 通过 Telegram 发链接
+
+Telegram 的内置浏览器没有微信那样的定位桥，iOS 版 UA 甚至和 Safari 一样，无法从网页判断来源。首次打开只有 IP 城市级，不弹窗；点「使用 GPS 精确定位」会触发 Telegram / 系统的定位授权，允许一次后拿到米级坐标。若希望一打开就请求，链接末尾加 `?gps=auto`，代价是首次打开会出现一次授权提示。Telegram 内置浏览器右上角菜单可转到 Safari / Chrome，权限由系统浏览器管理，通常记得更久。
 
 ## 精度与限制
 
